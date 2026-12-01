@@ -166,6 +166,9 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
                             processBitmap(bmp)
                             bmp.recycle()
                         }
+                    } else if (lastNormSignature.isNotEmpty()) {
+                        lastNormSignature = ""
+                        tvClient.sendAdaptiveBlocks(emptyList())
                     }
                     delay(650L)
                 }
@@ -237,15 +240,23 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
             Handler(Looper.getMainLooper()).post {
                 val root = activity.window.decorView as? ViewGroup
                 val surfaceView = root?.let { findSurfaceView(it) }
-                if (surfaceView != null && surfaceView.width > 100 && surfaceView.height > 100 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                if (surfaceView != null && surfaceView.holder.surface.isValid && surfaceView.width > 100 && surfaceView.height > 100 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     val bmp = Bitmap.createBitmap(720, 405, Bitmap.Config.ARGB_8888)
                     runCatching {
                         PixelCopy.request(surfaceView, bmp, { res ->
-                            if (res == PixelCopy.SUCCESS) cont.resume(bmp) {} else { bmp.recycle(); cont.resume(null) {} }
+                            if (res == PixelCopy.SUCCESS) {
+                                if (cont.isActive) cont.resumeWith(Result.success(bmp)) else bmp.recycle()
+                            } else {
+                                bmp.recycle()
+                                if (cont.isActive) cont.resumeWith(Result.success(null))
+                            }
                         }, handler)
-                    }.onFailure { bmp.recycle(); cont.resume(null) {} }
+                    }.onFailure {
+                        bmp.recycle()
+                        if (cont.isActive) cont.resumeWith(Result.success(null))
+                    }
                 } else {
-                    cont.resume(null) {}
+                    if (cont.isActive) cont.resumeWith(Result.success(null))
                 }
             }
         }
@@ -259,7 +270,15 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
         return null
     }
 
-    private fun stopCapturingStream() { streamJob?.cancel(); streamJob = null; lastNormSignature = "" }
+    private fun stopCapturingStream() {
+        streamJob?.cancel()
+        streamJob = null
+        lastNormSignature = ""
+        emptyFramesStreak = 0
+        if (::tvClient.isInitialized) {
+            tvClient.sendAdaptiveBlocks(emptyList())
+        }
+    }
 
     override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
     override fun onActivityStarted(a: Activity) = Unit
