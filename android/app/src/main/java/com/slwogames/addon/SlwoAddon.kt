@@ -19,7 +19,6 @@ import android.os.Looper
 import android.view.*
 import android.widget.*
 import kotlinx.coroutines.*
-import org.json.JSONObject
 import kotlin.math.abs
 
 class SlwoInitProvider : ContentProvider() {
@@ -40,27 +39,35 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
     private lateinit var tvClient: SlwoTvClient
     private val ocr = SlwoAdaptiveOcr()
     private val translator = SlwoTranslator()
+    private val tracker = SlwoVisualTracker()
 
     private var tvIp = ""
     private var tvToken = ""
     private var aiProvider = "google"
     private var aiApiKey = ""
+    private var fontScale = 1.0f
+    private var stabLevel = StabilizationLevel.BALANCED
+    private var loopIntervalMs = 160L
+    private var visualTrackingEnabled = true
+    private var visualReplaceEnabled = true
     private var fullScreenAdaptive = true
     private var translationEnabled = true
+    private var debugHudEnabled = false
 
     private var streamJob: Job? = null
-    private var lastSentBlocks: List<AdaptiveTextBlock> = emptyList()
-    private var lastSentArabic: List<String> = emptyList()
-    private var emptyFramesStreak = 0
+    private var ocrJob: Job? = null
+    @Volatile private var inGameSession = false
+
+    // Debug metrics
+    private var frameCounter = 0L
+    private var lastOcrMs = 0L
+    private var lastFlowMs = 0L
+    private var lastTransMs = 0L
+    private var lastFrameHash = 0L
+    private var lastSentSignature = ""
 
     fun init(app: Application) {
-        val prefs = app.getSharedPreferences("slwo_addon", Context.MODE_PRIVATE)
-        tvIp = prefs.getString("tv_ip", "").orEmpty()
-        tvToken = prefs.getString("tv_token", "").orEmpty()
-        aiProvider = prefs.getString("ai_provider", "google").orEmpty()
-        aiApiKey = prefs.getString("ai_key", "").orEmpty()
-        fullScreenAdaptive = prefs.getBoolean("full_adaptive", true)
-
+        loadPrefs(app)
         tvClient = SlwoTvClient(app, scope)
         tvClient.discoverTv()
         if (tvIp.isNotBlank() && tvToken.isNotBlank()) tvClient.connect(tvIp, tvToken)
@@ -68,43 +75,111 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
         app.registerActivityLifecycleCallbacks(this)
     }
 
+    private fun loadPrefs(ctx: Context) {
+        val p = ctx.getSharedPreferences("slwo_addon", Context.MODE_PRIVATE)
+        tvIp = p.getString("tv_ip", "").orEmpty()
+        tvToken = p.getString("tv_token", "").orEmpty()
+        aiProvider = p.getString("ai_provider", "google").orEmpty()
+        aiApiKey = p.getString("ai_key", "").orEmpty()
+        fontScale = p.getFloat("font_scale", 1.0f)
+        stabLevel = runCatching { StabilizationLevel.valueOf(p.getString("stab_level", "BALANCED")!!) }.getOrDefault(StabilizationLevel.BALANCED)
+        loopIntervalMs = p.getLong("loop_ms", 160L)
+        visualTrackingEnabled = p.getBoolean("vis_track", true)
+        visualReplaceEnabled = p.getBoolean("vis_replace", true)
+        fullScreenAdaptive = p.getBoolean("full_adaptive", true)
+        translationEnabled = p.getBoolean("trans_enabled", true)
+        debugHudEnabled = p.getBoolean("debug_hud", false)
+    }
+
+    private fun isGameStreamActivity(activity: Activity): Boolean {
+        val name = activity.javaClass.simpleName
+        return name.contains("Stream", ignoreCase = true)
+    }
+
     override fun onActivityResumed(activity: Activity) {
         attachFloatingSlwoPill(activity)
-        if (activity.javaClass.simpleName.contains("Stream", ignoreCase = true)) {
+        if (isGameStreamActivity(activity)) {
+            inGameSession = true
             startCapturingStream(activity)
         } else {
-            stopCapturingStream()
+            inGameSession = false
+            stopCapturingStream(activity)
         }
     }
 
     override fun onActivityPaused(activity: Activity) {
-        if (activity.javaClass.simpleName.contains("Stream", ignoreCase = true)) {
-            stopCapturingStream()
+        if (isGameStreamActivity(activity)) {
+            inGameSession = false
+            stopCapturingStream(activity)
+        }
+    }
+
+    override fun onActivityStopped(activity: Activity) {
+        if (isGameStreamActivity(activity)) {
+            inGameSession = false
+            stopCapturingStream(activity)
         }
     }
 
     private fun attachFloatingSlwoPill(activity: Activity) {
         val root = activity.window.decorView as? ViewGroup ?: return
-        if (root.findViewWithTag<View>("slwo_pill") != null) return
-
-        val pill = TextView(activity).apply {
-            tag = "slwo_pill"
-            text = "Slwo games ⚙"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            setPadding(24, 12, 24, 12)
-            background = GradientDrawable().apply {
-                cornerRadius = 40f
-                setColor(Color.parseColor("#CC00B4D8"))
+        if (root.findViewWithTag<View>("slwo_pill") == null) {
+            val pill = TextView(activity).apply {
+                tag = "slwo_pill"
+                text = "Slwo games ⚙"
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                setPadding(24, 12, 24, 12)
+                background = GradientDrawable().apply {
+                    cornerRadius = 40f
+                    setColor(Color.parseColor("#CC00B4D8"))
+                }
+                setOnClickListener { showSetupDialog(activity) }
             }
-            setOnClickListener { showSetupDialog(activity) }
+            val lp = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { topMargin = 84; marginEnd = 24 }
+            root.addView(pill, lp)
         }
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.END
-        ).apply { topMargin = 84; marginEnd = 24 }
-        root.addView(pill, lp)
+        updateDebugHudView(activity, emptyList())
+    }
+
+    private fun updateDebugHudView(activity: Activity, elements: List<TrackedOverlayElement>) {
+        val root = activity.window.decorView as? ViewGroup ?: return
+        Handler(Looper.getMainLooper()).post {
+            val existing = root.findViewWithTag<TextView>("slwo_debug_hud")
+            if (!debugHudEnabled) {
+                existing?.visibility = View.GONE
+                return@post
+            }
+            val tv = existing ?: TextView(activity).apply {
+                tag = "slwo_debug_hud"
+                textSize = 10f
+                setTextColor(Color.parseColor("#E2E8F0"))
+                setPadding(16, 12, 16, 12)
+                background = GradientDrawable().apply {
+                    cornerRadius = 14f
+                    setColor(Color.parseColor("#CC0F172A"))
+                }
+                val lp = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.START
+                ).apply { topMargin = 84; marginStart = 20 }
+                root.addView(this, lp)
+            }
+            tv.visibility = View.VISIBLE
+            val summary = buildString {
+                append("SLWO DEBUG | Session=${if (inGameSession) "ACTIVE" else "IDLE"} | TV=${if (tvClient.connected.value) "OK" else "WAIT"}\n")
+                append("Frames=$frameCounter | Flow=${lastFlowMs}ms | OCR=${lastOcrMs}ms | Tr=${lastTransMs}ms | Active=${elements.size}\n")
+                for (el in elements.take(4)) {
+                    append("#${el.id}[${el.state}] tc=${"%.2f".format(el.trackingConfidence)} oc=${"%.2f".format(el.ocrConfidence)} (${"%.2f".format(el.normX)},${"%.2f".format(el.normY)}) ${el.originalEnglish.take(18)}\n")
+                }
+            }.trimEnd()
+            tv.text = summary
+        }
     }
 
     private fun showSetupDialog(activity: Activity) {
@@ -112,8 +187,10 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
         val layout = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(48, 32, 48, 16)
+            setPadding(48, 28, 48, 16)
         }
+
+        val activeCb = CheckBox(activity).apply { text = "تفعيل الترجمة داخل اللعبة"; isChecked = translationEnabled }
         val ipInput = EditText(activity).apply {
             hint = "IP التلفزيون (مثلاً 192.168.0.25)"
             setText(tvIp.ifBlank { tvClient.discoveredIp.value?.first.orEmpty() })
@@ -122,90 +199,153 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
             hint = "رمز الربط (6 أرقام)"
             setText(tvToken.ifBlank { tvClient.discoveredIp.value?.second.orEmpty() })
         }
-        val providerLabel = TextView(activity).apply {
-            text = "محرك الترجمة:"
-            textSize = 13f
-            setPadding(0, 16, 0, 4)
-        }
+
+        val providerLabel = TextView(activity).apply { text = "محرك الترجمة:"; setPadding(0, 14, 0, 2) }
         val providerSpinner = Spinner(activity).apply {
-            val options = arrayOf("ترجمة Google الفورية (مجاني وتلقائي)", "ذكاء اصطناعي Gemini", "ذكاء اصطناعي DeepSeek", "ذكاء اصطناعي OpenAI")
-            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, options)
+            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("Google السريع (مجاني)", "Gemini AI", "DeepSeek AI", "OpenAI"))
             setSelection(when (aiProvider) { "gemini" -> 1; "deepseek" -> 2; "openai" -> 3; else -> 0 })
         }
-        val apiKeyInput = EditText(activity).apply {
-            hint = "مفتاح الذكاء الاصطناعي (اختياري - للـ Gemini/DeepSeek)"
-            setText(aiApiKey)
+        val apiKeyInput = EditText(activity).apply { hint = "مفتاح API (اختياري)"; setText(aiApiKey) }
+
+        val fontLabel = TextView(activity).apply { text = "حجم الخط:"; setPadding(0, 12, 0, 2) }
+        val fontSpinner = Spinner(activity).apply {
+            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("صغير", "متوسط (افتراضي)", "كبير"))
+            setSelection(when { fontScale < 0.9f -> 0; fontScale > 1.1f -> 2; else -> 1 })
         }
-        val adaptiveCb = CheckBox(activity).apply {
-            text = "ترجمة الشاشة كاملة بنفس لون الخلفية (قوائم + هاتف GTA + حوارات)"
-            isChecked = fullScreenAdaptive
+
+        val stabLabel = TextView(activity).apply { text = "مستوى التثبيت البصري:"; setPadding(0, 12, 0, 2) }
+        val stabSpinner = Spinner(activity).apply {
+            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("سريع", "متوازن (افتراضي)", "تثبيت عالي"))
+            setSelection(when (stabLevel) { StabilizationLevel.FAST -> 0; StabilizationLevel.HIGH -> 2; else -> 1 })
         }
-        val activeCb = CheckBox(activity).apply {
-            text = "تفعيل الترجمة الفورية داخل اللعبة"
-            isChecked = translationEnabled
+
+        val speedLabel = TextView(activity).apply { text = "سرعة التحديث:"; setPadding(0, 12, 0, 2) }
+        val speedSpinner = Spinner(activity).apply {
+            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("فائق 120ms", "سريع 160ms (افتراضي)", "متوازن 260ms"))
+            setSelection(when { loopIntervalMs <= 130L -> 0; loopIntervalMs >= 240L -> 2; else -> 1 })
         }
+
+        val trackCb = CheckBox(activity).apply { text = "التتبع البصري (Optical Flow + Kalman)"; isChecked = visualTrackingEnabled }
+        val replaceCb = CheckBox(activity).apply { text = "استبدال النص الأصلي بنفس لون الخلفية"; isChecked = visualReplaceEnabled }
+        val fullCb = CheckBox(activity).apply { text = "ترجمة الشاشة كاملة (قوائم + هاتف + حوارات)"; isChecked = fullScreenAdaptive }
+        val debugCb = CheckBox(activity).apply { text = "إظهار لوحة التشخيص (Debug HUD)"; isChecked = debugHudEnabled }
+
+        val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 14, 0, 8) }
+        val clearMemBtn = Button(activity).apply {
+            text = "مسح ذاكرة اللعبة"
+            setOnClickListener {
+                translator.clearSessionMemory()
+                tracker.reset()
+                Toast.makeText(activity, "تم مسح ذاكرة السياق", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val resetBtn = Button(activity).apply {
+            text = "إعادة ضبط"
+            setOnClickListener {
+                activity.getSharedPreferences("slwo_addon", Context.MODE_PRIVATE).edit().clear().apply()
+                loadPrefs(activity)
+                Toast.makeText(activity, "تمت إعادة الضبط", Toast.LENGTH_SHORT).show()
+            }
+        }
+        btnRow.addView(clearMemBtn); btnRow.addView(resetBtn)
+
         val credit = TextView(activity).apply {
-            text = "برمجة وإنشاء طاهر السلامة"
+            text = "SLWO GAMES — برمجة وإنشاء طاهر السلامة"
             textSize = 12f
             setTextColor(Color.GRAY)
-            setPadding(0, 16, 0, 0)
+            setPadding(0, 10, 0, 0)
         }
-        layout.addView(ipInput)
-        layout.addView(tokInput)
-        layout.addView(providerLabel)
-        layout.addView(providerSpinner)
-        layout.addView(apiKeyInput)
-        layout.addView(adaptiveCb)
-        layout.addView(activeCb)
-        layout.addView(credit)
+
+        listOf(activeCb, ipInput, tokInput, providerLabel, providerSpinner, apiKeyInput, fontLabel, fontSpinner, stabLabel, stabSpinner, speedLabel, speedSpinner, trackCb, replaceCb, fullCb, debugCb, btnRow, credit).forEach {
+            layout.addView(it)
+        }
         scroll.addView(layout)
 
         AlertDialog.Builder(activity)
             .setTitle("Slwo games — الإعدادات")
             .setView(scroll)
             .setPositiveButton("حفظ واتصال") { _, _ ->
+                translationEnabled = activeCb.isChecked
                 tvIp = ipInput.text.toString().trim()
                 tvToken = tokInput.text.toString().trim()
-                aiProvider = when (providerSpinner.selectedItemPosition) {
-                    1 -> "gemini"; 2 -> "deepseek"; 3 -> "openai"; else -> "google"
-                }
+                aiProvider = when (providerSpinner.selectedItemPosition) { 1 -> "gemini"; 2 -> "deepseek"; 3 -> "openai"; else -> "google" }
                 aiApiKey = apiKeyInput.text.toString().trim()
-                fullScreenAdaptive = adaptiveCb.isChecked
-                translationEnabled = activeCb.isChecked
+                fontScale = when (fontSpinner.selectedItemPosition) { 0 -> 0.85f; 2 -> 1.25f; else -> 1.0f }
+                stabLevel = when (stabSpinner.selectedItemPosition) { 0 -> StabilizationLevel.FAST; 2 -> StabilizationLevel.HIGH; else -> StabilizationLevel.BALANCED }
+                loopIntervalMs = when (speedSpinner.selectedItemPosition) { 0 -> 120L; 2 -> 260L; else -> 160L }
+                visualTrackingEnabled = trackCb.isChecked
+                visualReplaceEnabled = replaceCb.isChecked
+                fullScreenAdaptive = fullCb.isChecked
+                debugHudEnabled = debugCb.isChecked
+
                 activity.getSharedPreferences("slwo_addon", Context.MODE_PRIVATE).edit()
+                    .putBoolean("trans_enabled", translationEnabled)
                     .putString("tv_ip", tvIp)
                     .putString("tv_token", tvToken)
                     .putString("ai_provider", aiProvider)
                     .putString("ai_key", aiApiKey)
+                    .putFloat("font_scale", fontScale)
+                    .putString("stab_level", stabLevel.name)
+                    .putLong("loop_ms", loopIntervalMs)
+                    .putBoolean("vis_track", visualTrackingEnabled)
+                    .putBoolean("vis_replace", visualReplaceEnabled)
                     .putBoolean("full_adaptive", fullScreenAdaptive)
+                    .putBoolean("debug_hud", debugHudEnabled)
                     .apply()
+
                 if (tvIp.isNotBlank() && tvToken.isNotBlank()) tvClient.connect(tvIp, tvToken)
+                updateDebugHudView(activity, tracker.getSnapshot())
             }
             .setNegativeButton("إغلاق", null)
             .show()
     }
 
     private fun startCapturingStream(activity: Activity) {
-        stopCapturingStream()
+        stopCapturingStream(activity)
         val copyThread = HandlerThread("SlwoPixelCopy").apply { start() }
         val copyHandler = Handler(copyThread.looper)
 
         streamJob = scope.launch {
+            var tick = 0
             try {
-                while (isActive) {
-                    if (translationEnabled) {
-                        val bmp = captureVideoSurface(activity, copyHandler)
-                        if (bmp != null) {
-                            processBitmap(bmp)
-                            bmp.recycle()
+                while (isActive && inGameSession) {
+                    if (!translationEnabled) {
+                        if (lastSentSignature.isNotEmpty()) {
+                            lastSentSignature = ""
+                            tracker.reset()
+                            tvClient.clearOverlay()
                         }
-                    } else if (lastSentBlocks.isNotEmpty()) {
-                        lastSentBlocks = emptyList()
-                        lastSentArabic = emptyList()
-                        tvClient.sendAdaptiveBlocks(emptyList())
+                        delay(loopIntervalMs)
+                        continue
                     }
-                    // 180ms loop = ~5.5 FPS smooth motion tracking for moving UI like GTA phone
-                    delay(180L)
+
+                    val bmp = captureVideoSurface(activity, copyHandler)
+                    if (bmp != null) {
+                        frameCounter++
+                        val tFlowStart = System.currentTimeMillis()
+                        val moved = tracker.trackMotion(bmp, visualTrackingEnabled, stabLevel)
+                        lastFlowMs = System.currentTimeMillis() - tFlowStart
+
+                        if (moved) {
+                            pushSnapshotToTv(activity)
+                        }
+
+                        // Run OCR asynchronously every 2nd tick (or on first frame) so it never blocks motion tracking
+                        val shouldRunOcr = (tick % 2 == 0) || (ocrJob == null)
+                        if (shouldRunOcr && ocrJob?.isActive != true) {
+                            val ocrBmp = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                            ocrJob = scope.launch {
+                                try {
+                                    processOcrFrame(activity, ocrBmp)
+                                } finally {
+                                    ocrBmp.recycle()
+                                }
+                            }
+                        }
+                        bmp.recycle()
+                        tick++
+                    }
+                    delay(loopIntervalMs)
                 }
             } finally {
                 copyThread.quitSafely()
@@ -213,61 +353,76 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
         }
     }
 
-    private suspend fun processBitmap(bmp: Bitmap) = coroutineScope {
-        val blocks = ocr.scanFrame(bmp, fullScreenAdaptive)
-        if (blocks.isEmpty()) {
-            emptyFramesStreak++
-            if (emptyFramesStreak >= 3 && lastSentBlocks.isNotEmpty()) {
-                lastSentBlocks = emptyList()
-                lastSentArabic = emptyList()
-                tvClient.sendAdaptiveBlocks(emptyList())
-            }
+    private suspend fun processOcrFrame(activity: Activity, bmp: Bitmap) = coroutineScope {
+        if (!inGameSession || !translationEnabled) return@coroutineScope
+
+        // Smart frame-skipping if identical static frame and we already have locked overlays
+        val hash = quickBitmapHash(bmp)
+        val existing = tracker.getSnapshot()
+        if (hash == lastFrameHash && existing.isNotEmpty() && existing.none { it.lockedArabic.isEmpty() }) {
             return@coroutineScope
         }
-        emptyFramesStreak = 0
+        lastFrameHash = hash
 
-        // Translate all blocks in parallel (cached/locked phrases return in <1ms so motion updates are instant!)
-        val arabicList = blocks.map { b ->
-            async { translator.translate(b.originalEnglish, aiProvider, aiApiKey) }
-        }.awaitAll()
+        val tOcr0 = System.currentTimeMillis()
+        val blocks = ocr.scanFrame(bmp, fullScreenAdaptive)
+        lastOcrMs = System.currentTimeMillis() - tOcr0
 
-        // Check if either the Arabic text OR any block's position (x, y) moved!
-        val needsUpdate = hasLayoutOrTextChanged(blocks, arabicList)
-        if (!needsUpdate) return@coroutineScope
-
-        lastSentBlocks = blocks
-        lastSentArabic = arabicList
-
-        val jsonBlocks = blocks.indices.map { idx ->
-            val b = blocks[idx]
-            JSONObject()
-                .put("ar", arabicList[idx])
-                .put("en", b.originalEnglish)
-                .put("x", b.normX.toDouble())
-                .put("y", b.normY.toDouble())
-                .put("w", b.normW.toDouble())
-                .put("h", b.normH.toDouble())
-                .put("bg", b.bgColorHex)
-                .put("fg", b.textColorHex)
-                .put("bottom", b.isBottomSubtitle)
+        val needTrans = tracker.mergeOcrResults(blocks, stabLevel) { en ->
+            translator.getLockedTranslation(en)
         }
-        tvClient.sendAdaptiveBlocks(jsonBlocks)
+
+        if (needTrans.isNotEmpty()) {
+            val tTr0 = System.currentTimeMillis()
+            needTrans.map { el ->
+                async {
+                    val fastAr = translator.translateFast(el.originalEnglish)
+                    tracker.applyTranslation(el.id, fastAr)
+                    // Stage 2: non-blocking AI refinement in background if key is configured
+                    if (aiApiKey.isNotBlank() && aiProvider != "google") {
+                        launch {
+                            val refined = translator.refineWithAiIfConfigured(el.originalEnglish, aiProvider, aiApiKey)
+                            if (!refined.isNullOrBlank() && refined != fastAr && inGameSession) {
+                                tracker.applyTranslation(el.id, refined)
+                                pushSnapshotToTv(activity)
+                            }
+                        }
+                    }
+                }
+            }.awaitAll()
+            lastTransMs = System.currentTimeMillis() - tTr0
+        }
+
+        if (inGameSession) pushSnapshotToTv(activity)
     }
 
-    private fun hasLayoutOrTextChanged(blocks: List<AdaptiveTextBlock>, arabicList: List<String>): Boolean {
-        if (blocks.size != lastSentBlocks.size || arabicList != lastSentArabic) return true
-        for (i in blocks.indices) {
-            val a = blocks[i]
-            val b = lastSentBlocks[i]
-            if (abs(a.normX - b.normX) > 0.004f ||
-                abs(a.normY - b.normY) > 0.004f ||
-                abs(a.normW - b.normW) > 0.015f ||
-                abs(a.normH - b.normH) > 0.010f
-            ) {
-                return true
-            }
+    private fun pushSnapshotToTv(activity: Activity) {
+        val snapshot = tracker.getSnapshot().filter { it.lockedArabic.isNotBlank() }
+        val sig = snapshot.joinToString("|") {
+            "${it.id}:${it.lockedArabic}:${"%.3f".format(it.normX)}:${"%.3f".format(it.normY)}:${it.state}"
         }
-        return false
+        if (sig != lastSentSignature) {
+            lastSentSignature = sig
+            if (snapshot.isEmpty()) tvClient.clearOverlay()
+            else tvClient.sendTrackedElements(snapshot, fontScale, visualReplaceEnabled)
+        }
+        if (debugHudEnabled) updateDebugHudView(activity, snapshot)
+    }
+
+    private fun quickBitmapHash(bmp: Bitmap): Long {
+        var h = 1125899906842597L
+        val stepX = (bmp.width / 16).coerceAtLeast(1)
+        val stepY = (bmp.height / 9).coerceAtLeast(1)
+        var y = stepY / 2
+        while (y < bmp.height) {
+            var x = stepX / 2
+            while (x < bmp.width) {
+                h = 31L * h + bmp.getPixel(x, y)
+                x += stepX
+            }
+            y += stepY
+        }
+        return h
     }
 
     private suspend fun captureVideoSurface(activity: Activity, handler: Handler): Bitmap? =
@@ -275,11 +430,11 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
             Handler(Looper.getMainLooper()).post {
                 val root = activity.window.decorView as? ViewGroup
                 val surfaceView = root?.let { findSurfaceView(it) }
-                if (surfaceView != null && surfaceView.holder.surface.isValid && surfaceView.width > 100 && surfaceView.height > 100 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                if (inGameSession && surfaceView != null && surfaceView.isShown && surfaceView.holder.surface.isValid && surfaceView.width > 100 && surfaceView.height > 100 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     val bmp = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
                     runCatching {
                         PixelCopy.request(surfaceView, bmp, { res ->
-                            if (res == PixelCopy.SUCCESS) {
+                            if (res == PixelCopy.SUCCESS && inGameSession) {
                                 if (cont.isActive) cont.resumeWith(Result.success(bmp)) else bmp.recycle()
                             } else {
                                 bmp.recycle()
@@ -305,20 +460,23 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
         return null
     }
 
-    private fun stopCapturingStream() {
-        streamJob?.cancel()
-        streamJob = null
-        lastSentBlocks = emptyList()
-        lastSentArabic = emptyList()
-        emptyFramesStreak = 0
-        if (::tvClient.isInitialized) {
-            tvClient.sendAdaptiveBlocks(emptyList())
-        }
+    private fun stopCapturingStream(activity: Activity? = null) {
+        streamJob?.cancel(); streamJob = null
+        ocrJob?.cancel(); ocrJob = null
+        tracker.reset()
+        lastSentSignature = ""
+        lastFrameHash = 0L
+        if (::tvClient.isInitialized) tvClient.clearOverlay()
+        activity?.let { updateDebugHudView(it, emptyList()) }
     }
 
     override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
     override fun onActivityStarted(a: Activity) = Unit
-    override fun onActivityStopped(a: Activity) = Unit
     override fun onActivitySaveInstanceState(a: Activity, b: Bundle) = Unit
-    override fun onActivityDestroyed(a: Activity) = Unit
+    override fun onActivityDestroyed(a: Activity) {
+        if (isGameStreamActivity(a)) {
+            inGameSession = false
+            stopCapturingStream(a)
+        }
+    }
 }

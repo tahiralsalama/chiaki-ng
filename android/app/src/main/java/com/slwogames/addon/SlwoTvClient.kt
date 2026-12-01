@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.*
@@ -91,11 +91,35 @@ class SlwoTvClient(private val context: Context, private val scope: CoroutineSco
         })
     }
 
-    fun sendAdaptiveBlocks(blocks: List<JSONObject>) {
+    fun sendTrackedElements(elements: List<TrackedOverlayElement>, fontScale: Float, replaceBg: Boolean) {
         if (!authed) return
-        val msg = JSONObject()
-            .put("type", "adaptive_frame")
-            .put("blocks", JSONArray(blocks))
+        val arr = JSONArray()
+        for (el in elements) {
+            if (el.lockedArabic.isBlank()) continue
+            arr.put(
+                JSONObject()
+                    .put("id", el.id)
+                    .put("ar", el.lockedArabic)
+                    .put("en", el.originalEnglish)
+                    .put("x", el.normX.toDouble())
+                    .put("y", el.normY.toDouble())
+                    .put("w", el.normW.toDouble())
+                    .put("h", el.normH.toDouble())
+                    .put("bg", el.bgColorHex)
+                    .put("fg", el.textColorHex)
+                    .put("alpha", el.bgAlpha)
+                    .put("bottom", el.isBottomSubtitle)
+                    .put("state", el.state.name)
+                    .put("fontScale", fontScale.toDouble())
+                    .put("replaceBg", replaceBg)
+            )
+        }
+        val msg = JSONObject().put("type", "adaptive_frame").put("blocks", arr)
         ws?.send(msg.toString())
+    }
+
+    fun clearOverlay() {
+        if (!authed) return
+        ws?.send(JSONObject().put("type", "clear_overlay").toString())
     }
 }
