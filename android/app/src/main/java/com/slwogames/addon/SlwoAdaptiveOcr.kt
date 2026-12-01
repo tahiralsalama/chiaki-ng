@@ -143,13 +143,13 @@ class SlwoAdaptiveOcr {
     }
 
     private fun cleanOcrText(raw: String): String =
-        raw.replace(Regex("[\r\n]+"), " ").replace(Regex("\s+"), " ").trim()
+        raw.replace(Regex("[\r\n]+"), " ").replace(Regex("\\s+"), " ").trim()
 
     private fun isValidEnglishGameText(text: String): Boolean {
         if (text.length < 2) return false
         val letters = text.count { it in 'A'..'Z' || it in 'a'..'z' }
         if (letters < 2) return false
-        val noise = text.count { !it.isLetterOrDigit() && it !in " .,!?:;'"-+/()%$" }
+        val noise = text.count { !it.isLetterOrDigit() && it !in " .,!?:;'\"-+/()%$" }
         return noise <= text.length * 0.35
     }
 
