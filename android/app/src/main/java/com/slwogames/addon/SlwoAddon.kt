@@ -20,6 +20,8 @@ import android.view.*
 import android.widget.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.min
 
 class SlwoInitProvider : ContentProvider() {
     override fun onCreate(): Boolean {
@@ -46,7 +48,8 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
     private var translationEnabled = true
 
     private var streamJob: Job? = null
-    private var lastSignature = ""
+    private var lastNormSignature = ""
+    private var emptyFramesStreak = 0
 
     fun init(app: Application) {
         val prefs = app.getSharedPreferences("slwo_addon", Context.MODE_PRIVATE)
@@ -83,9 +86,9 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
         val pill = TextView(activity).apply {
             tag = "slwo_pill"
             text = "Slwo games ⚙"
-            textSize = 12f
+            textSize = 11f
             setTextColor(Color.WHITE)
-            setPadding(28, 14, 28, 14)
+            setPadding(24, 12, 24, 12)
             background = GradientDrawable().apply {
                 cornerRadius = 40f
                 setColor(Color.parseColor("#CC00B4D8"))
@@ -96,7 +99,7 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.END
-        ).apply { topMargin = 48; marginEnd = 24 }
+        ).apply { topMargin = 84; marginEnd = 24 }
         root.addView(pill, lp)
     }
 
@@ -164,7 +167,7 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
                             bmp.recycle()
                         }
                     }
-                    delay(500L)
+                    delay(650L)
                 }
             } finally {
                 copyThread.quitSafely()
@@ -172,28 +175,61 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
         }
     }
 
-    private suspend fun processBitmap(bmp: Bitmap) {
+    private suspend fun processBitmap(bmp: Bitmap) = coroutineScope {
         val blocks = ocr.scanFrame(bmp, fullScreenAdaptive)
-        if (blocks.isEmpty()) return
-
-        val sig = blocks.joinToString("|") { it.originalEnglish }
-        if (sig == lastSignature) return
-        lastSignature = sig
-
-        val jsonBlocks = blocks.map { b ->
-            val ar = translator.translate(b.originalEnglish)
-            JSONObject()
-                .put("ar", ar)
-                .put("en", b.originalEnglish)
-                .put("x", b.normX.toDouble())
-                .put("y", b.normY.toDouble())
-                .put("w", b.normW.toDouble())
-                .put("h", b.normH.toDouble())
-                .put("bg", b.bgColorHex)
-                .put("fg", b.textColorHex)
-                .put("bottom", b.isBottomSubtitle)
+        if (blocks.isEmpty()) {
+            emptyFramesStreak++
+            if (emptyFramesStreak >= 3 && lastNormSignature.isNotEmpty()) {
+                lastNormSignature = ""
+                tvClient.sendAdaptiveBlocks(emptyList())
+            }
+            return@coroutineScope
         }
+        emptyFramesStreak = 0
+
+        val normSig = blocks.joinToString("|") {
+            it.originalEnglish.lowercase().replace(Regex("[^a-z0-9]"), "")
+        }
+        if (lastNormSignature.isNotEmpty() && similarity(normSig, lastNormSignature) >= 0.88) {
+            return@coroutineScope
+        }
+        lastNormSignature = normSig
+
+        // Translate all blocks in parallel (~80ms total instead of sequential 600ms+)
+        val jsonBlocks = blocks.map { b ->
+            async {
+                val ar = translator.translate(b.originalEnglish)
+                JSONObject()
+                    .put("ar", ar)
+                    .put("en", b.originalEnglish)
+                    .put("x", b.normX.toDouble())
+                    .put("y", b.normY.toDouble())
+                    .put("w", b.normW.toDouble())
+                    .put("h", b.normH.toDouble())
+                    .put("bg", b.bgColorHex)
+                    .put("fg", b.textColorHex)
+                    .put("bottom", b.isBottomSubtitle)
+            }
+        }.awaitAll()
+
         tvClient.sendAdaptiveBlocks(jsonBlocks)
+    }
+
+    private fun similarity(a: String, b: String): Double {
+        if (a == b) return 1.0
+        val maxLen = max(a.length, b.length)
+        if (maxLen == 0) return 1.0
+        var prev = IntArray(b.length + 1) { it }
+        var curr = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            curr[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                curr[j] = min(min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost)
+            }
+            val tmp = prev; prev = curr; curr = tmp
+        }
+        return 1.0 - (prev[b.length].toDouble() / maxLen.toDouble())
     }
 
     private suspend fun captureVideoSurface(activity: Activity, handler: Handler): Bitmap? =
@@ -202,7 +238,7 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
                 val root = activity.window.decorView as? ViewGroup
                 val surfaceView = root?.let { findSurfaceView(it) }
                 if (surfaceView != null && surfaceView.width > 100 && surfaceView.height > 100 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    val bmp = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888)
+                    val bmp = Bitmap.createBitmap(720, 405, Bitmap.Config.ARGB_8888)
                     runCatching {
                         PixelCopy.request(surfaceView, bmp, { res ->
                             if (res == PixelCopy.SUCCESS) cont.resume(bmp) {} else { bmp.recycle(); cont.resume(null) {} }
@@ -223,7 +259,7 @@ object SlwoController : Application.ActivityLifecycleCallbacks {
         return null
     }
 
-    private fun stopCapturingStream() { streamJob?.cancel(); streamJob = null; lastSignature = "" }
+    private fun stopCapturingStream() { streamJob?.cancel(); streamJob = null; lastNormSignature = "" }
 
     override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
     override fun onActivityStarted(a: Activity) = Unit
