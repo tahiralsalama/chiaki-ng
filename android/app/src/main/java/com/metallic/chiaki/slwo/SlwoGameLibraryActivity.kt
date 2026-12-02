@@ -71,19 +71,20 @@ class SlwoGameLibraryActivity : AppCompatActivity() {
         })
         root.addView(header)
 
-        getSharedPreferences("slwo_translation", MODE_PRIVATE).edit().apply {
-            if (!contains("selected_game_name")) {
-                putString("selected_game", "gta6")
-                putString("selected_game_name", "Grand Theft Auto VI")
-            }
-        }.apply()
+        val gamePreferences = getSharedPreferences("slwo_translation", MODE_PRIVATE)
+        if (!gamePreferences.contains("selected_game_name")) {
+            gamePreferences.edit()
+                .putString("selected_game", "gta6")
+                .putString("selected_game_name", "Grand Theft Auto VI")
+                .apply()
+        }
 
         search = EditText(this).apply {
             hint = "ابحث باسم اللعبة..."
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(120, 145, 170))
             textSize = 15f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(14), 0, dp(14), 0)
             background = GradientDrawable().apply {
                 cornerRadius = dp(14).toFloat()
