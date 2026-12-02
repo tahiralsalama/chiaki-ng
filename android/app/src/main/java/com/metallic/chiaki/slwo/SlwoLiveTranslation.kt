@@ -344,7 +344,7 @@ class SlwoLiveTranslation(
     }
 
     private fun translateYandex(source: String) {
-        val key = prefs().getString("api_key", "")?.trim().orEmpty()
+        val key = prefs().getString("yandex_api_key", "")?.trim().orEmpty()
         val folder = prefs().getString("yandex_folder_id", "")?.trim().orEmpty()
         if (key.isBlank() || folder.isBlank()) {
             showEngineError("أدخل مفتاح Yandex وFolder ID من إعدادات الترجمة")
