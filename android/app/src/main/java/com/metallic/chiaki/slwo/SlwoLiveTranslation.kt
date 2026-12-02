@@ -57,6 +57,7 @@ class SlwoLiveTranslation(
     private var recognizer: TextRecognizer = createRecognizer()
     private var recognizerLanguage: String = sourceCode()
     private var missingTextFrames = 0
+    private var settingsFingerprint = ""
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
@@ -113,9 +114,8 @@ class SlwoLiveTranslation(
     fun start() {
         if (!running.compareAndSet(false, true)) return
         ensureSubtitleView()
-        refreshRecognizer()
+        refreshSettings()
         connectTv()
-        prepareGoogleModel()
         handler.post(captureRunnable)
     }
 
@@ -176,6 +176,21 @@ class SlwoLiveTranslation(
         "ru" -> TranslateLanguage.RUSSIAN
         "tr" -> TranslateLanguage.TURKISH
         else -> TranslateLanguage.ENGLISH
+    }
+
+    private fun refreshSettings() {
+        val fingerprint = sourceCode() + "|" + targetCode() + "|" + provider() +
+            "|" + (prefs().getString("scan_mode", "lower") ?: "lower") +
+            "|" + (prefs().getString("subtitle_position", "track") ?: "track")
+        if (settingsFingerprint.isNotEmpty() && settingsFingerprint != fingerprint) {
+            lastSource = ""
+            lastTranslated = ""
+            lastBounds = null
+            hideSubtitle()
+        }
+        settingsFingerprint = fingerprint
+        refreshRecognizer()
+        prepareGoogleModel()
     }
 
     private fun refreshRecognizer() {
