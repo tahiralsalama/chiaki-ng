@@ -1,115 +1,138 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-<androidx.cardview.widget.CardView
+<com.google.android.material.card.MaterialCardView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="250dp"
-    app:cardCornerRadius="4dp"
-    android:layout_marginTop="8dp"
-    android:layout_marginLeft="8dp"
-    android:layout_marginRight="8dp"
-    android:layout_marginBottom="0dp"
-    android:elevation="8dp"
-    android:foreground="?android:attr/selectableItemBackground">
+    android:layout_height="224dp"
+    android:layout_marginStart="5dp"
+    android:layout_marginEnd="5dp"
+    android:layout_marginTop="7dp"
+    android:layout_marginBottom="7dp"
+    android:foreground="?android:attr/selectableItemBackground"
+    app:cardBackgroundColor="#101D30"
+    app:cardCornerRadius="18dp"
+    app:cardElevation="3dp"
+    app:strokeColor="#5538BDF8"
+    app:strokeWidth="1dp">
 
     <FrameLayout
         android:id="@+id/discoveredIndicatorLayout"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="left|top" >
+        android:layout_gravity="start|top"
+        android:visibility="gone">
         <ImageView
-            android:layout_width="72dp"
-            android:layout_height="72dp"
-            android:src="@drawable/ic_triangle"/>
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:src="@drawable/ic_triangle"
+            android:contentDescription="@null" />
         <ImageView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:src="@drawable/ic_discovered_on_secondary"
-            android:layout_gravity="left|top"
-            android:layout_margin="8dp" />
+            android:layout_gravity="start|top"
+            android:layout_margin="7dp"
+            android:contentDescription="@null" />
     </FrameLayout>
-
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="8dp">
+        android:padding="13dp">
 
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/menuButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:src="@drawable/ic_overflow"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintRight_toRightOf="parent"
-            android:padding="4dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"/>
+            android:padding="8dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            app:tint="#DCEBFA"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:contentDescription="خيارات الجهاز" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/nameTextView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed-medium"
-            app:layout_constraintTop_toTopOf="parent"
-            tools:text="Name"
-            android:textSize="32sp"
+            android:fontFamily="sans-serif-medium"
+            android:textSize="21sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
             android:gravity="center"
-            android:textColor="?attr/colorOnSurface"/>
+            android:maxLines="1"
+            android:ellipsize="end"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/menuButton"
+            app:layout_constraintTop_toTopOf="parent"
+            tools:text="PlayStation 5" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/hostTextView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed-medium"
-            app:layout_constraintTop_toBottomOf="@id/nameTextView"
-            tools:text="Address: Host"
-            android:textSize="16sp"
+            android:layout_marginTop="3dp"
+            android:fontFamily="sans-serif"
+            android:textSize="12sp"
+            android:textColor="#9CB2C9"
             android:gravity="center"
-            android:textColor="?attr/colorOnSurface"
             android:maxLines="1"
-            android:ellipsize="end"/>
+            android:ellipsize="middle"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/nameTextView"
+            tools:text="العنوان: 192.168.1.20" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/idTextView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed-medium"
-            app:layout_constraintTop_toBottomOf="@id/hostTextView"
-            tools:text="ID: C0FFEE1337"
-            android:textSize="16sp"
+            android:layout_marginTop="2dp"
+            android:fontFamily="sans-serif"
+            android:textSize="11sp"
+            android:textColor="#6F8AA7"
             android:gravity="center"
-            android:textColor="?attr/colorOnSurface"
             android:maxLines="1"
-            android:ellipsize="end"/>
+            android:ellipsize="end"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/hostTextView"
+            tools:text="معرّف الجهاز: C0FFEE1337" />
 
         <ImageView
             android:id="@+id/stateIndicatorImageView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="0dp"
             android:src="@drawable/ic_console_ps5"
+            android:scaleType="fitCenter"
+            android:contentDescription="جهاز PlayStation"
+            android:layout_marginStart="48dp"
+            android:layout_marginEnd="48dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             app:layout_constraintTop_toBottomOf="@id/idTextView"
             app:layout_constraintBottom_toTopOf="@id/bottomInfoTextView"
-            android:layout_marginLeft="32dp"
-            android:layout_marginRight="32dp"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="4dp"/>
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/bottomInfoTextView"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="16sp"
-            android:fontFamily="sans-serif-condensed-light"
+            android:textColor="#BFD2E6"
+            android:textSize="12sp"
+            android:fontFamily="sans-serif"
             android:gravity="center"
-            tools:text="App: Persona 5\nTitle ID: 1337"
-            app:layout_constraintBottom_toBottomOf="parent"
-            android:layout_marginBottom="8dp"
             android:maxLines="2"
-            android:ellipsize="end"/>
+            android:ellipsize="end"
+            android:background="#1B08BDF5"
+            android:padding="7dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:text="قيد التشغيل: لعبة PlayStation" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
-
-</androidx.cardview.widget.CardView>
+</com.google.android.material.card.MaterialCardView>
