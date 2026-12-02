@@ -55,6 +55,8 @@ class SlwoLiveTranslation(
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: TextRecognizer = createRecognizer()
+    private var recognizerLanguage: String = sourceCode()
+    private var missingTextFrames = 0
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
@@ -111,6 +113,7 @@ class SlwoLiveTranslation(
     fun start() {
         if (!running.compareAndSet(false, true)) return
         ensureSubtitleView()
+        refreshRecognizer()
         connectTv()
         prepareGoogleModel()
         handler.post(captureRunnable)
@@ -173,6 +176,14 @@ class SlwoLiveTranslation(
         "ru" -> TranslateLanguage.RUSSIAN
         "tr" -> TranslateLanguage.TURKISH
         else -> TranslateLanguage.ENGLISH
+    }
+
+    private fun refreshRecognizer() {
+        val selected = sourceCode()
+        if (selected == recognizerLanguage) return
+        recognizer.close()
+        recognizer = createRecognizer()
+        recognizerLanguage = selected
     }
 
     private fun prepareGoogleModel() {
@@ -240,9 +251,17 @@ class SlwoLiveTranslation(
                 val chosen = chooseDialogueBlock(result, bitmap.width, bitmap.height)
                 bitmap.recycle()
                 if (chosen == null || !running.get()) {
-                    if (lastTranslated.isBlank()) hideSubtitle()
+                    missingTextFrames += 1
+                    if (missingTextFrames >= 2) {
+                        lastSource = ""
+                        lastTranslated = ""
+                        lastBounds = null
+                        hideSubtitle()
+                        if (authenticated) socket?.send(JSONObject().put("type", "clear_overlay").toString())
+                    }
                     return@addOnSuccessListener
                 }
+                missingTextFrames = 0
                 val source = chosen.text.trim()
                 val bounds = chosen.boundingBox ?: return@addOnSuccessListener
                 lastBounds = Rect(bounds)
