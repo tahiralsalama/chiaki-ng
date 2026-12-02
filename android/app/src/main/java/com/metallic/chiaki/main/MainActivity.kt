@@ -24,6 +24,7 @@ import com.metallic.chiaki.lib.DiscoveryHost
 import com.metallic.chiaki.manualconsole.EditManualConsoleActivity
 import com.metallic.chiaki.regist.RegistActivity
 import com.metallic.chiaki.settings.SettingsActivity
+import com.metallic.chiaki.slwo.SlwoTranslationSettingsActivity
 import com.metallic.chiaki.stream.StreamActivity
 
 class MainActivity : AppCompatActivity()
@@ -152,7 +153,7 @@ class MainActivity : AppCompatActivity()
 
 		R.id.action_settings ->
 		{
-			Intent(this, SettingsActivity::class.java).also {
+			Intent(this, SlwoTranslationSettingsActivity::class.java).also {
 				startActivity(it)
 			}
 			true
