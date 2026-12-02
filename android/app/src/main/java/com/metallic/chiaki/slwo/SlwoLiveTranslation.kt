@@ -2,7 +2,6 @@ package com.metallic.chiaki.slwo
 
 import android.app.Activity
 import android.graphics.Bitmap
-import android.graphics.PixelCopy
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
