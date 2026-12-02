@@ -492,6 +492,7 @@ class SlwoLiveTranslation(
                     .put("type", "auth")
                     .put("token", token)
                     .put("deviceName", "SLWO GAMES / Chiaki")
+                    .put("gameName", activity.getSharedPreferences("slwo_translation", Activity.MODE_PRIVATE).getString("selected_game_name", "لعبة غير محددة"))
                     .toString())
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
