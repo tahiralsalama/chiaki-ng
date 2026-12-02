@@ -22,6 +22,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.metallic.chiaki.R
+import com.metallic.chiaki.slwo.SlwoLiveTranslation
 import com.metallic.chiaki.common.Preferences
 import com.metallic.chiaki.common.ext.viewModelFactory
 import com.metallic.chiaki.databinding.ActivityStreamBinding
@@ -52,6 +53,7 @@ class StreamActivity : AppCompatActivity()
 	private lateinit var viewModel: StreamViewModel
 	private lateinit var binding: ActivityStreamBinding
 	private lateinit var insetsController: WindowInsetsControllerCompat
+	private var slwoLiveTranslation: SlwoLiveTranslation? = null
 
 	private val uiVisibilityHandler = Handler(Looper.getMainLooper())
 
@@ -74,6 +76,7 @@ class StreamActivity : AppCompatActivity()
 
 		binding = ActivityStreamBinding.inflate(layoutInflater)
 		setContentView(binding.root)
+		slwoLiveTranslation = SlwoLiveTranslation(this, binding.surfaceView, binding.root).also { it.start() }
 
 		WindowCompat.setDecorFitsSystemWindows(window, false)
 		insetsController = WindowCompat.getInsetsController(window, window.decorView)
@@ -158,18 +161,22 @@ class StreamActivity : AppCompatActivity()
 		super.onResume()
 		hideSystemUI()
 		viewModel.session.resume()
+		slwoLiveTranslation?.start()
 	}
 
 	override fun onPause()
 	{
 		super.onPause()
 		viewModel.session.pause()
+		slwoLiveTranslation?.stop()
 	}
 
 	override fun onDestroy()
 	{
 		super.onDestroy()
 		controlsJob?.cancel()
+		slwoLiveTranslation?.close()
+		slwoLiveTranslation = null
 	}
 
 	private fun reconnect()
