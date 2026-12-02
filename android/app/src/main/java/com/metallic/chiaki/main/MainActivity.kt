@@ -43,7 +43,7 @@ class MainActivity : AppCompatActivity()
 
 		setSupportActionBar(binding.toolbar)
 		binding.toolbar.title = "SLWO GAMES 2.0"
-		binding.toolbar.subtitle = "الترجمة الفورية لألعاب البلايستيشن"
+		binding.toolbar.subtitle = "الترجمة الفورية • " + (getSharedPreferences("slwo_translation", MODE_PRIVATE).getString("selected_game_name", "اختر لعبتك") ?: "اختر لعبتك")
 		binding.toolbar.logo = getDrawable(R.drawable.ic_gamepad)
 		binding.toolbar.setLogoDescription("SLWO GAMES")
 		binding.gamesLibraryButton.setOnClickListener { startActivity(Intent(this, SlwoGameLibraryActivity::class.java)) }
@@ -100,6 +100,13 @@ class MainActivity : AppCompatActivity()
 	{
 		binding.floatingActionButton.isExpanded = expand
 		binding.floatingActionButton.isActivated = binding.floatingActionButton.isExpanded
+	}
+
+	override fun onResume()
+	{
+		super.onResume()
+		val game = getSharedPreferences("slwo_translation", MODE_PRIVATE).getString("selected_game_name", null)
+		binding.toolbar.subtitle = if (game.isNullOrBlank()) "الترجمة الفورية لألعاب البلايستيشن" else "اللعبة المحددة: " + game
 	}
 
 	override fun onStart()
