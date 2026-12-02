@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.SurfaceView
+import android.view.PixelCopy
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
