@@ -25,6 +25,7 @@ import com.metallic.chiaki.manualconsole.EditManualConsoleActivity
 import com.metallic.chiaki.regist.RegistActivity
 import com.metallic.chiaki.settings.SettingsActivity
 import com.metallic.chiaki.slwo.SlwoTranslationSettingsActivity
+import com.metallic.chiaki.slwo.SlwoGameLibraryActivity
 import com.metallic.chiaki.stream.StreamActivity
 
 class MainActivity : AppCompatActivity()
@@ -45,6 +46,7 @@ class MainActivity : AppCompatActivity()
 		binding.toolbar.subtitle = "الترجمة الفورية لألعاب البلايستيشن"
 		binding.toolbar.logo = getDrawable(R.drawable.ic_gamepad)
 		binding.toolbar.setLogoDescription("SLWO GAMES")
+		binding.gamesLibraryButton.setOnClickListener { startActivity(Intent(this, SlwoGameLibraryActivity::class.java)) }
 
 		binding.floatingActionButton.setOnClickListener {
 			expandFloatingActionButton(!binding.floatingActionButton.isExpanded)
