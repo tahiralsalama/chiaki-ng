@@ -15,7 +15,11 @@ import android.widget.TextView
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
@@ -50,7 +54,7 @@ class SlwoLiveTranslation(
     private val root: FrameLayout
 ) {
     private val handler = Handler(Looper.getMainLooper())
-    private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private var recognizer: TextRecognizer = createRecognizer()
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
@@ -134,6 +138,13 @@ class SlwoLiveTranslation(
     private fun prefs() = activity.getSharedPreferences("slwo_translation", Activity.MODE_PRIVATE)
 
     private fun sourceCode(): String = prefs().getString("source_lang", "en") ?: "en"
+
+    private fun createRecognizer(): TextRecognizer = when (sourceCode()) {
+        "zh" -> TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+        "ja" -> TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+        "ko" -> TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+        else -> TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
     private fun targetCode(): String = prefs().getString("target_lang", "ar") ?: "ar"
 
     private fun provider(): String = prefs().getString("provider", "google") ?: "google"
