@@ -39,8 +39,11 @@ class MainActivity : AppCompatActivity()
 		binding = ActivityMainBinding.inflate(layoutInflater)
 		setContentView(binding.root)
 
-		title = ""
 		setSupportActionBar(binding.toolbar)
+		binding.toolbar.title = "SLWO GAMES 2.0"
+		binding.toolbar.subtitle = "الترجمة الفورية لألعاب البلايستيشن"
+		binding.toolbar.logo = getDrawable(R.drawable.ic_gamepad)
+		binding.toolbar.setLogoDescription("SLWO GAMES")
 
 		binding.floatingActionButton.setOnClickListener {
 			expandFloatingActionButton(!binding.floatingActionButton.isExpanded)
