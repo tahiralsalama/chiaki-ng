@@ -1,18 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#162d50</color>
-    <color name="primary_dark">#000128</color>
-    <color name="accent">#ffaaee</color>
+    <!-- SLWO GAMES 2.0 brand palette -->
+    <color name="primary">#071426</color>
+    <color name="primary_dark">#03070D</color>
+    <color name="accent">#08BDF5</color>
+    <color name="slwo_cyan">#00E0F2</color>
+    <color name="slwo_panel">#101D30</color>
+    <color name="slwo_muted">#9CB2C9</color>
 
     <color name="stream_text">@android:color/white</color>
-    <color name="stream_background">@android:color/black</color>
-    <color name="stream_overlay_background">#77000000</color>
+    <color name="stream_background">#03070D</color>
+    <color name="stream_overlay_background">#E6071426</color>
 
-    <color name="floating_action_button_speed_dial_background">#fafafa</color>
-    <color name="floating_action_button_speed_dial_tint">#333333</color>
+    <color name="floating_action_button_speed_dial_background">#101D30</color>
+    <color name="floating_action_button_speed_dial_tint">#FFFFFF</color>
 
-    <color name="control_primary">#22ffffff</color>
-    <color name="control_pressed">#88ffffff</color>
+    <color name="control_primary">#22FFFFFF</color>
+    <color name="control_pressed">#8808BDF5</color>
 
     <color name="item_delete_background">#B71C1C</color>
 </resources>
