@@ -126,6 +126,18 @@ class SlwoLiveTranslation(
         activity.runOnUiThread { subtitleView?.visibility = TextView.GONE }
     }
 
+    fun currentTranslation(): String = lastTranslated
+
+    fun overrideTranslation(value: String) {
+        val corrected = value.trim()
+        if (corrected.isBlank()) return
+        if (lastSource.isNotBlank()) {
+            prefs().edit().putString("correction_" + lastSource.hashCode(), corrected).apply()
+        }
+        lastTranslated = corrected
+        if (lastBounds != null) acceptTranslation(corrected)
+    }
+
     fun close() {
         stop()
         recognizer.close()
@@ -271,6 +283,11 @@ class SlwoLiveTranslation(
     }
 
     private fun translate(source: String) {
+        val correction = prefs().getString("correction_" + source.hashCode(), null)
+        if (!correction.isNullOrBlank()) {
+            acceptTranslation(correction)
+            return
+        }
         when (provider()) {
             "gemini" -> translateGemini(source)
             "yandex" -> translateYandex(source)
