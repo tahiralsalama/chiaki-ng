@@ -55,6 +55,7 @@ class StreamActivity : AppCompatActivity()
 	private lateinit var binding: ActivityStreamBinding
 	private lateinit var insetsController: WindowInsetsControllerCompat
 	private var slwoLiveTranslation: SlwoLiveTranslation? = null
+	private var liveTranslationEnabled = true
 
 	private val uiVisibilityHandler = Handler(Looper.getMainLooper())
 
@@ -78,7 +79,13 @@ class StreamActivity : AppCompatActivity()
 		binding = ActivityStreamBinding.inflate(layoutInflater)
 		setContentView(binding.root)
 		slwoLiveTranslation = SlwoLiveTranslation(this, binding.surfaceView, binding.root).also { it.start() }
-		if(getSharedPreferences("slwo_tv", MODE_PRIVATE).getString("tv_ip", null) == null) showSlwoTvPairing()
+		if(getSharedPreferences("slwo_tv", MODE_PRIVATE).getString("tv_ip", null).isNullOrBlank()) showSlwoTvPairing()
+		binding.liveTranslationSwitch.isChecked = liveTranslationEnabled
+		binding.liveTranslationSwitch.setOnCheckedChangeListener { _, enabled ->
+			liveTranslationEnabled = enabled
+			if (enabled) slwoLiveTranslation?.start() else slwoLiveTranslation?.stop()
+			showOverlay()
+		}
 
 		WindowCompat.setDecorFitsSystemWindows(window, false)
 		insetsController = WindowCompat.getInsetsController(window, window.decorView)
@@ -197,7 +204,7 @@ class StreamActivity : AppCompatActivity()
 		super.onResume()
 		hideSystemUI()
 		viewModel.session.resume()
-		slwoLiveTranslation?.start()
+		if (liveTranslationEnabled) slwoLiveTranslation?.start()
 	}
 
 	override fun onPause()
