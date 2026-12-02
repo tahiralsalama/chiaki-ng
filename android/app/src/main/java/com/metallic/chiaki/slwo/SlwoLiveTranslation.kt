@@ -453,7 +453,7 @@ class SlwoLiveTranslation(
             if (bounds != null) placeSubtitle(translated, bounds)
             else {
                 subtitleView?.apply {
-                    text = translated
+                    this.text = translated
                     visibility = TextView.VISIBLE
                 }
             }
