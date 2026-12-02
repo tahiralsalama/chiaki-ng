@@ -5,8 +5,12 @@
         <item name="colorAccent">@color/accent</item>
         <item name="colorOnPrimary">#ffffff</item>
         <item name="colorSecondary">@color/accent</item>
-        <item name="colorOnSecondary">#000000</item>
-        <item name="android:statusBarColor">?attr/colorPrimarySurface</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSurface">#101D30</item>
+        <item name="colorOnSurface">#EAF5FF</item>
+        <item name="android:windowBackground">#030914</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#030914</item>
         <item name="android:navigationBarColor">?attr/colorPrimarySurface</item>
         <item name="materialAlertDialogTheme">@style/AppTheme.AlertDialog</item>
         <item name="alertDialogTheme">@style/AppTheme.AlertDialog.NonMaterial</item>
