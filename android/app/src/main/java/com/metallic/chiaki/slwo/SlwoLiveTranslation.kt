@@ -59,6 +59,7 @@ class SlwoLiveTranslation(
 
     private val captureRunnable = object : Runnable {
         override fun run() {
+            if (running.get() && socket == null) connectTv()
             if (!running.get() || capturePending || !surface.isAttachedToWindow ||
                 surface.width <= 0 || surface.height <= 0) {
                 if (running.get()) handler.postDelayed(this, 1800L)
@@ -96,9 +97,11 @@ class SlwoLiveTranslation(
     fun stop() {
         running.set(false)
         handler.removeCallbacks(captureRunnable)
+        if (authenticated) socket?.send(JSONObject().put("type", "clear_overlay").toString())
         socket?.close(1000, "stream stopped")
         socket = null
         authenticated = false
+        activity.runOnUiThread { subtitleView?.visibility = TextView.GONE }
     }
 
     fun close() {
@@ -168,6 +171,7 @@ class SlwoLiveTranslation(
     }
 
     private fun connectTv() {
+        if (socket != null || !running.get()) return
         val prefs = activity.getSharedPreferences("slwo_tv", Activity.MODE_PRIVATE)
         val host = (prefs.getString("tv_ip", "") ?: "").trim()
         val token = (prefs.getString("tv_token", "") ?: "").trim()
@@ -194,10 +198,12 @@ class SlwoLiveTranslation(
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 authenticated = false
+                if (socket === webSocket) socket = null
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 authenticated = false
+                if (socket === webSocket) socket = null
             }
         })
     }
