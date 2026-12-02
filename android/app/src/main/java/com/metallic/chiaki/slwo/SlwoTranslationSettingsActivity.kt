@@ -31,7 +31,8 @@ class SlwoTranslationSettingsActivity : AppCompatActivity() {
     private lateinit var scanMode: Spinner
     private lateinit var subtitlePosition: Spinner
     private lateinit var subtitleColor: Spinner
-    private lateinit var apiKey: EditText
+    private lateinit var geminiApiKey: EditText
+    private lateinit var yandexApiKey: EditText
     private lateinit var folderId: EditText
     private lateinit var tvIp: EditText
     private lateinit var tvToken: EditText
@@ -194,8 +195,10 @@ class SlwoTranslationSettingsActivity : AppCompatActivity() {
             updateProviderFields()
         }
         addGap(engine)
-        apiKey = input("مفتاح API (Gemini أو Yandex)", prefs.getString("api_key", "") ?: "", true)
-        engine.addView(apiKey, LinearLayout.LayoutParams(-1, dp(52)))
+        geminiApiKey = input("مفتاح Gemini API", prefs.getString("gemini_api_key", prefs.getString("api_key", "") ?: "") ?: "", true)
+        engine.addView(geminiApiKey, LinearLayout.LayoutParams(-1, dp(52)))
+        yandexApiKey = input("مفتاح Yandex API", prefs.getString("yandex_api_key", "") ?: "", true)
+        engine.addView(yandexApiKey, LinearLayout.LayoutParams(-1, dp(52)))
         addGap(engine)
         folderId = input("Yandex Folder ID (مطلوب لخدمة الحساب)", prefs.getString("yandex_folder_id", "") ?: "")
         engine.addView(folderId, LinearLayout.LayoutParams(-1, dp(52)))
@@ -282,7 +285,8 @@ class SlwoTranslationSettingsActivity : AppCompatActivity() {
             cornerRadius = dp(14)
             setOnClickListener {
                 prefs.edit()
-                    .putString("api_key", apiKey.text.toString().trim())
+                    .putString("gemini_api_key", geminiApiKey.text.toString().trim())
+                    .putString("yandex_api_key", yandexApiKey.text.toString().trim())
                     .putString("yandex_folder_id", folderId.text.toString().trim())
                     .apply()
                 getSharedPreferences("slwo_tv", MODE_PRIVATE).edit()
@@ -305,7 +309,8 @@ class SlwoTranslationSettingsActivity : AppCompatActivity() {
     private fun updateProviderFields() {
         val selected = providerIds.getOrNull(provider.selectedItemPosition) ?: "google"
         val remote = selected != "google"
-        apiKey.visibility = if (remote) View.VISIBLE else View.GONE
+        geminiApiKey.visibility = if (selected == "gemini") View.VISIBLE else View.GONE
+        yandexApiKey.visibility = if (selected == "yandex") View.VISIBLE else View.GONE
         folderId.visibility = if (selected == "yandex") View.VISIBLE else View.GONE
     }
 }
