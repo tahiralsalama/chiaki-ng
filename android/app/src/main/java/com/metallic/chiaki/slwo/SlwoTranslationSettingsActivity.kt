@@ -33,6 +33,8 @@ class SlwoTranslationSettingsActivity : AppCompatActivity() {
     private lateinit var subtitleColor: Spinner
     private lateinit var apiKey: EditText
     private lateinit var folderId: EditText
+    private lateinit var tvIp: EditText
+    private lateinit var tvToken: EditText
     private lateinit var fontScaleLabel: TextView
     private lateinit var alphaLabel: TextView
 
@@ -44,6 +46,7 @@ class SlwoTranslationSettingsActivity : AppCompatActivity() {
         "Spanish" to "es", "Russian" to "ru", "Turkish" to "tr",
         "Arabic" to "ar"
     )
+    private val sourceLanguages = languages.filter { it.second != "ar" }
     private val scanModes = listOf("الحوار أسفل الشاشة", "نصوص وسط الشاشة / شاشة الهاتف", "كل النصوص الظاهرة")
     private val scanModeIds = listOf("lower", "center", "all")
     private val positions = listOf("تتبّع موقع النص تلقائياً", "أسفل الشاشة", "وسط الشاشة", "أعلى الشاشة")
@@ -200,6 +203,14 @@ class SlwoTranslationSettingsActivity : AppCompatActivity() {
         addTextHint(engine, "مفاتيح API تُحفظ داخل مساحة التطبيق الخاصة على هذا الهاتف.")
         body.addView(engine)
 
+        val pairing = card("ربط التلفزيون", "أدخل عنوان IP ورمز الربط الظاهرين في تطبيق SLWO GAMES TV")
+        tvIp = input("IP التلفزيون — مثال 192.168.1.20", getSharedPreferences("slwo_tv", MODE_PRIVATE).getString("tv_ip", "") ?: "")
+        pairing.addView(tvIp, LinearLayout.LayoutParams(-1, dp(52)))
+        addGap(pairing)
+        tvToken = input("رمز الربط المكوّن من 6 أرقام", getSharedPreferences("slwo_tv", MODE_PRIVATE).getString("tv_token", "") ?: "")
+        pairing.addView(tvToken, LinearLayout.LayoutParams(-1, dp(52)))
+        body.addView(pairing)
+
         val tracking = card("التقاط النص والتتبّع", "اختَر منطقة القراءة حتى لا تختلط الحوارات مع الخريطة وعناصر HUD")
         scanMode = addSpinner(tracking, "منطقة الالتقاط", scanModes, scanModeIds.indexOf(prefs.getString("scan_mode", "lower")).coerceAtLeast(0)) {
             prefs.edit().putString("scan_mode", scanModeIds[it]).apply()
@@ -273,6 +284,10 @@ class SlwoTranslationSettingsActivity : AppCompatActivity() {
                 prefs.edit()
                     .putString("api_key", apiKey.text.toString().trim())
                     .putString("yandex_folder_id", folderId.text.toString().trim())
+                    .apply()
+                getSharedPreferences("slwo_tv", MODE_PRIVATE).edit()
+                    .putString("tv_ip", tvIp.text.toString().trim())
+                    .putString("tv_token", tvToken.text.toString().trim())
                     .apply()
                 Toast.makeText(this@SlwoTranslationSettingsActivity, "تم حفظ الإعدادات", Toast.LENGTH_SHORT).show()
                 finish()
