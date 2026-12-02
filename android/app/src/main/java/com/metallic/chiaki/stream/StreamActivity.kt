@@ -5,6 +5,7 @@ package com.metallic.chiaki.stream
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Matrix
 import android.os.*
 import android.view.*
@@ -24,6 +25,7 @@ import androidx.lifecycle.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.metallic.chiaki.R
 import com.metallic.chiaki.slwo.SlwoLiveTranslation
+import com.metallic.chiaki.slwo.SlwoTranslationSettingsActivity
 import com.metallic.chiaki.common.Preferences
 import com.metallic.chiaki.common.ext.viewModelFactory
 import com.metallic.chiaki.databinding.ActivityStreamBinding
@@ -85,6 +87,10 @@ class StreamActivity : AppCompatActivity()
 			liveTranslationEnabled = enabled
 			if (enabled) slwoLiveTranslation?.start() else slwoLiveTranslation?.stop()
 			showOverlay()
+		}
+		binding.editTranslationButton.setOnClickListener { showEditLastTranslation() }
+		binding.translationSettingsButton.setOnClickListener {
+			startActivity(Intent(this, SlwoTranslationSettingsActivity::class.java))
 		}
 
 		WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -179,6 +185,27 @@ class StreamActivity : AppCompatActivity()
 				slwoLiveTranslation?.start()
 			}
 			.setNegativeButton("لاحقاً", null)
+			.show()
+	}
+
+
+	private fun showEditLastTranslation()
+	{
+		val input = EditText(this).apply {
+			setText(slwoLiveTranslation?.currentTranslation().orEmpty())
+			setTextColor(android.graphics.Color.WHITE)
+			setPadding(28, 18, 28, 18)
+			minLines = 2
+		}
+		MaterialAlertDialogBuilder(this)
+			.setTitle("تعديل الترجمة الحالية")
+			.setMessage("اكتب الصياغة الصحيحة. سيُحفظ التصحيح لهذا النص عند ظهوره مرة أخرى.")
+			.setView(input)
+			.setPositiveButton("حفظ التصحيح") { _, _ ->
+				slwoLiveTranslation?.overrideTranslation(input.text.toString())
+				showOverlay()
+			}
+			.setNegativeButton("إلغاء", null)
 			.show()
 	}
 
