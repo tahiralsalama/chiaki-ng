@@ -52,6 +52,7 @@
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />
         <activity android:name=".settings.SettingsActivity" />
         <activity android:name=".slwo.SlwoTranslationSettingsActivity" android:exported="false" />
+        <activity android:name=".slwo.SlwoGameLibraryActivity" android:exported="false" />
         <activity
             android:name=".regist.RegistActivity"
             android:theme="@style/MageTheme"
