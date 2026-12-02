@@ -121,6 +121,20 @@
             </LinearLayout>
         </LinearLayout>
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/gamesLibraryButton"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginBottom="13dp"
+            android:text="اختر لعبتك  •  مكتبة الألعاب"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            app:cornerRadius="14dp"
+            app:backgroundTint="#087EEA"
+            app:icon="@drawable/ic_gamepad"
+            app:iconTint="#FFFFFF"
+            app:iconGravity="textStart" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
