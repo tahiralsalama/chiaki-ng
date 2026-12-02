@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.os.*
 import android.view.*
 import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
@@ -77,6 +78,7 @@ class StreamActivity : AppCompatActivity()
 		binding = ActivityStreamBinding.inflate(layoutInflater)
 		setContentView(binding.root)
 		slwoLiveTranslation = SlwoLiveTranslation(this, binding.surfaceView, binding.root).also { it.start() }
+		if(getSharedPreferences("slwo_tv", MODE_PRIVATE).getString("tv_ip", null) == null) showSlwoTvPairing()
 
 		WindowCompat.setDecorFitsSystemWindows(window, false)
 		insetsController = WindowCompat.getInsetsController(window, window.decorView)
@@ -137,6 +139,40 @@ class StreamActivity : AppCompatActivity()
 					vibrator.vibrate(1000)
 			})
 		}
+	}
+
+
+	private fun showSlwoTvPairing()
+	{
+		val prefs = getSharedPreferences("slwo_tv", MODE_PRIVATE)
+		val hostInput = EditText(this).apply {
+			hint = "عنوان IP للتلفزيون (مثال: 192.168.1.20)"
+			setSingleLine(true)
+			setText(prefs.getString("tv_ip", ""))
+		}
+		val tokenInput = EditText(this).apply {
+			hint = "رمز الربط الظاهر على شاشة التلفزيون"
+			setSingleLine(true)
+			setText(prefs.getString("tv_token", ""))
+		}
+		val content = LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(32, 8, 32, 0)
+			addView(hostInput)
+			addView(tokenInput)
+		}
+		MaterialAlertDialogBuilder(this)
+			.setTitle("ربط SLWO GAMES بالتلفزيون")
+			.setMessage("أدخل بيانات الربط الظاهرة في تطبيق SLWO GAMES TV لتفعيل إرسال الترجمة أثناء اللعب.")
+			.setView(content)
+			.setPositiveButton("حفظ وربط") { _, _ ->
+				prefs.edit().putString("tv_ip", hostInput.text.toString().trim())
+					.putString("tv_token", tokenInput.text.toString().trim()).apply()
+				slwoLiveTranslation?.stop()
+				slwoLiveTranslation?.start()
+			}
+			.setNegativeButton("لاحقاً", null)
+			.show()
 	}
 
 	private var controlsJob: Job? = null
